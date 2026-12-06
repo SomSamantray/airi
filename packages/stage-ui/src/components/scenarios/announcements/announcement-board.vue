@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AnnouncementContent } from '../../../composables/announcements'
 
+import { Badge, ScrollableArea } from '@proj-airi/ui'
 import { intlFormat, parseISO } from 'date-fns'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { computed, ref, useTemplateRef, watch } from 'vue'
@@ -9,7 +10,7 @@ import { useI18n } from 'vue-i18n'
 const props = withDefaults(defineProps<{
   items: AnnouncementContent[]
   /**
-   * `modal` renders a desktop reading board with a sidebar list when several announcements exist.
+   * `modal` renders a desktop reading board with a rounded scrollable list when several announcements exist.
    * `drawer` renders a frameless mobile layout with a horizontal title switcher inside `BottomDrawer`.
    * @default 'modal'
    */
@@ -44,10 +45,10 @@ const activeId = computed({
 const currentIndex = computed(() => Math.max(0, props.items.findIndex(item => item.id === activeId.value)))
 const selectedItem = computed(() => props.items[currentIndex.value])
 const failedCovers = ref(new Set<string>())
-const readingPane = useTemplateRef<HTMLElement>('readingPane')
+const readingArea = useTemplateRef<InstanceType<typeof ScrollableArea>>('readingArea')
 
 watch(activeId, () => {
-  readingPane.value?.scrollTo({ top: 0 })
+  readingArea.value?.viewport?.scrollTo({ top: 0 })
 })
 
 watch(() => props.items.map(item => item.id), (ids) => {
@@ -76,6 +77,14 @@ function formatShortDate(startsAt: string): string {
 function formatFullDate(startsAt: string): string {
   return intlFormat(parseISO(startsAt), { year: 'numeric', month: '2-digit', day: '2-digit' }, { locale: locale.value })
 }
+
+const ctaLinkClasses = [
+  'inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium',
+  'transition-all duration-150 active:scale-97 motion-reduce:transition-none',
+  'bg-primary-500/12 text-primary-700 hover:bg-primary-500/20',
+  'dark:bg-primary-400/16 dark:text-primary-200 dark:hover:bg-primary-400/26',
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500',
+]
 </script>
 
 <template>
@@ -87,7 +96,7 @@ function formatFullDate(startsAt: string): string {
     <div :class="['mb-3 flex items-center justify-between gap-3']">
       <div :class="['flex items-center gap-1.5']">
         <slot name="leading" />
-        <span :class="['text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100']">
+        <span :class="['font-sans-rounded text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100']">
           {{ t('stage.announcements.title') }}
         </span>
       </div>
@@ -123,11 +132,7 @@ function formatFullDate(startsAt: string): string {
           ]"
         >
           <span :class="['truncate']">{{ item.title }}</span>
-          <span
-            v-if="isUnread(item.id)"
-            aria-hidden="true"
-            :class="['size-1.5 shrink-0 rounded-full bg-primary-500 dark:bg-primary-400']"
-          />
+          <Badge v-if="isUnread(item.id)" dot :class="['shrink-0']" />
         </TabsTrigger>
       </TabsList>
     </TabsRoot>
@@ -138,53 +143,14 @@ function formatFullDate(startsAt: string): string {
       :class="['min-w-0 break-words pb-1']"
     >
       <div
-        v-if="selectedItem.layout === 'portrait' && hasCover(selectedItem)"
-        :class="['flex items-start gap-4']"
+        :class="[
+          selectedItem.layout === 'portrait' && hasCover(selectedItem)
+            ? 'flex items-start gap-4'
+            : 'flex flex-col gap-3',
+        ]"
       >
-        <div :class="['min-w-0 flex flex-1 flex-col gap-1.5']">
-          <div :class="['flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
-            <span aria-hidden="true" :class="['i-solar:calendar-mark-bold-duotone size-3.5 text-primary-500 dark:text-primary-400']" />
-            <time :datetime="selectedItem.startsAt">{{ formatFullDate(selectedItem.startsAt) }}</time>
-          </div>
-          <h2 :class="['text-lg font-semibold leading-snug text-neutral-900 dark:text-neutral-50']">
-            {{ selectedItem.title }}
-          </h2>
-          <p :class="['whitespace-pre-wrap text-sm leading-relaxed text-neutral-600 dark:text-neutral-300']">
-            {{ selectedItem.body }}
-          </p>
-          <div v-if="selectedItem.actionUrl && selectedItem.actionLabel" :class="['pt-2.5']">
-            <a
-              :href="selectedItem.actionUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              :class="[
-                'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                'bg-primary-500/12 text-primary-700 hover:bg-primary-500/20',
-                'dark:bg-primary-400/18 dark:text-primary-200 dark:hover:bg-primary-400/28',
-                'focus-visible:outline-2 focus-visible:outline-primary-500',
-              ]"
-              @click="emit('actionClick', selectedItem)"
-            >
-              <span>{{ selectedItem.actionLabel }}</span>
-              <span aria-hidden="true" :class="['i-solar:arrow-right-up-linear size-4']" />
-            </a>
-          </div>
-        </div>
-        <div :class="['w-26 shrink-0 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']">
-          <img
-            :key="selectedItem.coverUrl"
-            :src="selectedItem.coverUrl"
-            :alt="t('stage.announcements.cover')"
-            referrerpolicy="no-referrer"
-            :class="['h-auto w-full object-contain']"
-            @error="markCoverFailed(selectedItem.coverUrl)"
-          >
-        </div>
-      </div>
-
-      <div v-else :class="['flex flex-col gap-3']">
         <div
-          v-if="hasCover(selectedItem)"
+          v-if="selectedItem.layout !== 'portrait' && hasCover(selectedItem)"
           :class="['overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
         >
           <img
@@ -196,210 +162,37 @@ function formatFullDate(startsAt: string): string {
             @error="markCoverFailed(selectedItem.coverUrl)"
           >
         </div>
-        <div :class="['flex flex-col gap-1.5']">
+
+        <div :class="['min-w-0 flex flex-1 flex-col gap-1.5']">
           <div :class="['flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
-            <span aria-hidden="true" :class="['i-solar:calendar-mark-bold-duotone size-3.5 text-primary-500 dark:text-primary-400']" />
+            <span aria-hidden="true" :class="['i-mingcute:calendar-2-line size-3.5 text-primary-500 dark:text-primary-400']" />
             <time :datetime="selectedItem.startsAt">{{ formatFullDate(selectedItem.startsAt) }}</time>
           </div>
-          <h2 :class="['text-lg font-semibold leading-snug text-neutral-900 dark:text-neutral-50']">
-            {{ selectedItem.title }}
-          </h2>
-          <p :class="['whitespace-pre-wrap text-sm leading-relaxed text-neutral-600 dark:text-neutral-300']">
-            {{ selectedItem.body }}
-          </p>
-          <div v-if="selectedItem.actionUrl && selectedItem.actionLabel" :class="['pt-2.5']">
+          <div :class="['flex items-start justify-between gap-3']">
+            <h2 :class="['font-sans-rounded text-lg font-semibold leading-snug text-neutral-900 dark:text-neutral-50']">
+              {{ selectedItem.title }}
+            </h2>
             <a
+              v-if="selectedItem.actionUrl && selectedItem.actionLabel"
               :href="selectedItem.actionUrl"
               target="_blank"
               rel="noopener noreferrer"
-              :class="[
-                'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                'bg-primary-500/12 text-primary-700 hover:bg-primary-500/20',
-                'dark:bg-primary-400/18 dark:text-primary-200 dark:hover:bg-primary-400/28',
-                'focus-visible:outline-2 focus-visible:outline-primary-500',
-              ]"
+              :class="ctaLinkClasses"
               @click="emit('actionClick', selectedItem)"
             >
               <span>{{ selectedItem.actionLabel }}</span>
-              <span aria-hidden="true" :class="['i-solar:arrow-right-up-linear size-4']" />
+              <span aria-hidden="true" :class="['i-mingcute:arrow-right-up-line size-3.5']" />
             </a>
           </div>
+          <p :class="['mt-1 whitespace-pre-wrap text-sm leading-relaxed text-neutral-600 dark:text-neutral-300']">
+            {{ selectedItem.body }}
+          </p>
         </div>
-      </div>
-    </article>
-  </div>
 
-  <!-- Desktop centered modal: two-column sidebar + reading pane when multiple announcements exist. -->
-  <TabsRoot
-    v-else-if="hasMultiple"
-    v-model="activeId"
-    orientation="vertical"
-    :class="['min-h-0 flex flex-1 overflow-hidden text-neutral-900 dark:text-neutral-100']"
-  >
-    <TabsList
-      :aria-label="t('stage.announcements.title')"
-      :class="[
-        'w-66 shrink-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain p-3',
-        'bg-neutral-950/[0.03] dark:bg-black/22',
-      ]"
-    >
-      <TabsTrigger
-        v-for="item in items"
-        :key="item.id"
-        :value="item.id"
-        :class="[
-          'group relative w-full overflow-hidden rounded-xl px-3.5 py-2.5 text-left transition-colors duration-150',
-          'text-neutral-600 hover:bg-neutral-900/5 hover:text-neutral-900',
-          'dark:text-neutral-300 dark:hover:bg-white/6 dark:hover:text-neutral-50',
-          'data-[state=active]:bg-white/95 data-[state=active]:text-neutral-900 data-[state=active]:shadow-sm',
-          'dark:data-[state=active]:bg-primary-500/20 dark:data-[state=active]:text-neutral-50',
-          'focus-visible:outline-2 focus-visible:outline-primary-500',
-        ]"
-      >
-        <span
-          v-if="item.id === activeId"
-          aria-hidden="true"
-          :class="['absolute inset-y-2.5 left-1.5 z-2 w-1 rounded-full bg-primary-500 dark:bg-primary-400']"
-        />
-        <img
-          v-if="item.id === activeId && hasCover(item)"
-          :src="item.coverUrl"
-          alt=""
-          aria-hidden="true"
-          referrerpolicy="no-referrer"
-          :class="[
-            'pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20 dark:opacity-25',
-            '[-webkit-mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_55%,black_100%)]',
-            '[mask-image:linear-gradient(to_right,transparent_0%,rgba(0,0,0,0.45)_55%,black_100%)]',
-          ]"
-          @error="markCoverFailed(item.coverUrl)"
+        <div
+          v-if="selectedItem.layout === 'portrait' && hasCover(selectedItem)"
+          :class="['w-26 shrink-0 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
         >
-        <div :class="['relative z-1 pl-2']">
-          <div :class="['flex items-start justify-between gap-2']">
-            <span :class="['line-clamp-2 text-sm font-medium leading-snug']">
-              {{ item.title }}
-            </span>
-            <span
-              v-if="isUnread(item.id)"
-              aria-hidden="true"
-              :class="['mt-1.5 size-2 shrink-0 rounded-full bg-primary-500 dark:bg-primary-400']"
-            />
-          </div>
-          <time
-            :datetime="item.startsAt"
-            :class="[
-              'mt-1 block text-xs tabular-nums',
-              item.id === activeId
-                ? 'text-neutral-500 dark:text-primary-200/80'
-                : 'text-neutral-400 dark:text-neutral-500',
-            ]"
-          >
-            {{ formatShortDate(item.startsAt) }}
-          </time>
-        </div>
-      </TabsTrigger>
-    </TabsList>
-
-    <div ref="readingPane" :class="['min-w-0 flex-1 overflow-y-auto overscroll-contain']">
-      <TabsContent
-        v-for="item in items"
-        :key="item.id"
-        :value="item.id"
-        :class="['px-7 py-6 outline-none']"
-      >
-        <article :aria-label="item.title" :class="['min-w-0 break-words']">
-          <h2 :class="['text-xl font-semibold leading-snug tracking-tight text-neutral-900 dark:text-neutral-50']">
-            {{ item.title }}
-          </h2>
-          <div :class="['mt-2 flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
-            <span aria-hidden="true" :class="['i-solar:calendar-mark-bold-duotone size-3.5 text-primary-500 dark:text-primary-400']" />
-            <time :datetime="item.startsAt">{{ formatFullDate(item.startsAt) }}</time>
-          </div>
-          <div :class="['my-4 h-px bg-neutral-900/6 dark:bg-white/8']" />
-
-          <div
-            v-if="item.layout === 'portrait' && hasCover(item)"
-            :class="['flex items-start gap-6']"
-          >
-            <p :class="['min-w-0 flex-1 whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
-              {{ item.body }}
-            </p>
-            <div :class="['w-40 shrink-0 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']">
-              <img
-                :key="item.coverUrl"
-                :src="item.coverUrl"
-                :alt="t('stage.announcements.cover')"
-                referrerpolicy="no-referrer"
-                :class="['h-auto w-full object-contain']"
-                @error="markCoverFailed(item.coverUrl)"
-              >
-            </div>
-          </div>
-
-          <template v-else>
-            <div
-              v-if="hasCover(item)"
-              :class="['mb-4 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
-            >
-              <img
-                :key="item.coverUrl"
-                :src="item.coverUrl"
-                :alt="t('stage.announcements.cover')"
-                referrerpolicy="no-referrer"
-                :class="['max-h-56 w-full object-contain']"
-                @error="markCoverFailed(item.coverUrl)"
-              >
-            </div>
-            <p :class="['whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
-              {{ item.body }}
-            </p>
-          </template>
-
-          <div v-if="item.actionUrl && item.actionLabel" :class="['mt-6']">
-            <a
-              :href="item.actionUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              :class="[
-                'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                'bg-primary-500/12 text-primary-700 hover:bg-primary-500/20',
-                'dark:bg-primary-400/18 dark:text-primary-200 dark:hover:bg-primary-400/28',
-                'focus-visible:outline-2 focus-visible:outline-primary-500',
-              ]"
-              @click="emit('actionClick', item)"
-            >
-              <span>{{ item.actionLabel }}</span>
-              <span aria-hidden="true" :class="['i-solar:arrow-right-up-linear size-4']" />
-            </a>
-          </div>
-        </article>
-      </TabsContent>
-    </div>
-  </TabsRoot>
-
-  <!-- Desktop centered modal: single-column reading view when only one announcement is active. -->
-  <div
-    v-else-if="selectedItem"
-    :class="['min-h-0 flex flex-1 flex-col overflow-y-auto overscroll-contain px-7 py-6 text-neutral-900 dark:text-neutral-100']"
-  >
-    <article :aria-label="selectedItem.title" :class="['min-w-0 flex flex-1 flex-col break-words']">
-      <h2 :class="['text-xl font-semibold leading-snug tracking-tight text-neutral-900 dark:text-neutral-50']">
-        {{ selectedItem.title }}
-      </h2>
-      <div :class="['mt-2 flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
-        <span aria-hidden="true" :class="['i-solar:calendar-mark-bold-duotone size-3.5 text-primary-500 dark:text-primary-400']" />
-        <time :datetime="selectedItem.startsAt">{{ formatFullDate(selectedItem.startsAt) }}</time>
-      </div>
-      <div :class="['my-4 h-px bg-neutral-900/6 dark:bg-white/8']" />
-
-      <div
-        v-if="selectedItem.layout === 'portrait' && hasCover(selectedItem)"
-        :class="['flex items-start gap-6']"
-      >
-        <p :class="['min-w-0 flex-1 whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
-          {{ selectedItem.body }}
-        </p>
-        <div :class="['w-38 shrink-0 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']">
           <img
             :key="selectedItem.coverUrl"
             :src="selectedItem.coverUrl"
@@ -410,11 +203,178 @@ function formatFullDate(startsAt: string): string {
           >
         </div>
       </div>
+    </article>
+  </div>
 
-      <template v-else>
+  <!-- Desktop centered modal: airy inset rounded-xl scrollable list + open reading pane. -->
+  <TabsRoot
+    v-else-if="hasMultiple"
+    v-model="activeId"
+    orientation="vertical"
+    :class="['min-h-0 flex flex-1 gap-3.5 overflow-hidden px-3.5 pb-3.5 pt-1.5 text-neutral-900 dark:text-neutral-100']"
+  >
+    <ScrollableArea
+      :class="[
+        'w-58 shrink-0 rounded-xl',
+        'bg-neutral-200/55 dark:bg-neutral-800/60',
+      ]"
+      viewport-class="p-1.5"
+    >
+      <TabsList
+        :aria-label="t('stage.announcements.title')"
+        :class="['flex flex-col gap-1']"
+      >
+        <TabsTrigger
+          v-for="item in items"
+          :key="item.id"
+          :value="item.id"
+          :class="[
+            'group relative w-full rounded-lg px-3 py-2.5 text-left transition-colors duration-150',
+            'focus-visible:outline-2 focus-visible:outline-primary-500',
+            item.id === activeId
+              ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-700/70 dark:text-neutral-50'
+              : 'text-neutral-600 hover:bg-white/60 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800/60 dark:hover:text-neutral-50',
+          ]"
+        >
+          <span
+            v-if="item.id === activeId"
+            aria-hidden="true"
+            :class="['absolute inset-y-2.5 left-1.5 w-1 rounded-full bg-primary-500 dark:bg-primary-400']"
+          />
+          <div :class="['pl-2']">
+            <div :class="['flex items-start justify-between gap-2']">
+              <span :class="['line-clamp-2 text-sm font-medium leading-snug']">
+                {{ item.title }}
+              </span>
+              <Badge v-if="isUnread(item.id)" dot :class="['mt-1.5 shrink-0']" />
+            </div>
+            <time
+              :datetime="item.startsAt"
+              :class="[
+                'mt-1 block text-xs tabular-nums',
+                item.id === activeId
+                  ? 'text-neutral-500 dark:text-neutral-400'
+                  : 'text-neutral-400 dark:text-neutral-500',
+              ]"
+            >
+              {{ formatShortDate(item.startsAt) }}
+            </time>
+          </div>
+        </TabsTrigger>
+      </TabsList>
+    </ScrollableArea>
+
+    <ScrollableArea ref="readingArea" :class="['min-w-0 flex-1']" viewport-class="pb-3 pl-2 pr-0.5 pt-1">
+      <TabsContent
+        v-for="item in items"
+        :key="item.id"
+        :value="item.id"
+        :class="['outline-none']"
+      >
+        <article :aria-label="item.title" :class="['min-w-0 break-words']">
+          <div :class="['flex items-start justify-between gap-4']">
+            <div :class="['min-w-0']">
+              <h2 :class="['font-sans-rounded text-xl font-semibold leading-snug tracking-tight text-neutral-900 dark:text-neutral-50']">
+                {{ item.title }}
+              </h2>
+              <div :class="['mt-1.5 flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
+                <span aria-hidden="true" :class="['i-mingcute:calendar-2-line size-3.5 text-primary-500 dark:text-primary-400']" />
+                <time :datetime="item.startsAt">{{ formatFullDate(item.startsAt) }}</time>
+              </div>
+            </div>
+            <a
+              v-if="item.actionUrl && item.actionLabel"
+              :href="item.actionUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              :class="ctaLinkClasses"
+              @click="emit('actionClick', item)"
+            >
+              <span>{{ item.actionLabel }}</span>
+              <span aria-hidden="true" :class="['i-mingcute:arrow-right-up-line size-3.5']" />
+            </a>
+          </div>
+
+          <div
+            :class="[
+              'mt-5',
+              item.layout === 'portrait' && hasCover(item) ? 'flex items-start gap-6' : 'flex flex-col gap-4',
+            ]"
+          >
+            <div
+              v-if="item.layout !== 'portrait' && hasCover(item)"
+              :class="['overflow-hidden rounded-xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
+            >
+              <img
+                :key="item.coverUrl"
+                :src="item.coverUrl"
+                :alt="t('stage.announcements.cover')"
+                referrerpolicy="no-referrer"
+                :class="['max-h-56 w-full object-contain']"
+                @error="markCoverFailed(item.coverUrl)"
+              >
+            </div>
+            <p :class="['min-w-0 flex-1 whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
+              {{ item.body }}
+            </p>
+            <div
+              v-if="item.layout === 'portrait' && hasCover(item)"
+              :class="['w-40 shrink-0 overflow-hidden rounded-xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
+            >
+              <img
+                :key="item.coverUrl"
+                :src="item.coverUrl"
+                :alt="t('stage.announcements.cover')"
+                referrerpolicy="no-referrer"
+                :class="['h-auto w-full object-contain']"
+                @error="markCoverFailed(item.coverUrl)"
+              >
+            </div>
+          </div>
+        </article>
+      </TabsContent>
+    </ScrollableArea>
+  </TabsRoot>
+
+  <!-- Desktop centered modal: single-column reading view when only one announcement is active. -->
+  <ScrollableArea
+    v-else-if="selectedItem"
+    :class="['min-h-0 flex-1 text-neutral-900 dark:text-neutral-100']"
+    viewport-class="px-4 pb-5 pt-1.5"
+  >
+    <article :aria-label="selectedItem.title" :class="['min-w-0 min-h-full flex flex-col break-words']">
+      <div :class="['flex items-start justify-between gap-4']">
+        <div :class="['min-w-0']">
+          <h2 :class="['font-sans-rounded text-xl font-semibold leading-snug tracking-tight text-neutral-900 dark:text-neutral-50']">
+            {{ selectedItem.title }}
+          </h2>
+          <div :class="['mt-1.5 flex items-center gap-1.5 text-xs font-medium tabular-nums text-neutral-500 dark:text-neutral-400']">
+            <span aria-hidden="true" :class="['i-mingcute:calendar-2-line size-3.5 text-primary-500 dark:text-primary-400']" />
+            <time :datetime="selectedItem.startsAt">{{ formatFullDate(selectedItem.startsAt) }}</time>
+          </div>
+        </div>
+        <a
+          v-if="selectedItem.actionUrl && selectedItem.actionLabel"
+          :href="selectedItem.actionUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          :class="ctaLinkClasses"
+          @click="emit('actionClick', selectedItem)"
+        >
+          <span>{{ selectedItem.actionLabel }}</span>
+          <span aria-hidden="true" :class="['i-mingcute:arrow-right-up-line size-3.5']" />
+        </a>
+      </div>
+
+      <div
+        :class="[
+          'mt-5',
+          selectedItem.layout === 'portrait' && hasCover(selectedItem) ? 'flex items-start gap-6' : 'flex flex-col gap-4',
+        ]"
+      >
         <div
-          v-if="hasCover(selectedItem)"
-          :class="['mb-4 overflow-hidden rounded-2xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
+          v-if="selectedItem.layout !== 'portrait' && hasCover(selectedItem)"
+          :class="['overflow-hidden rounded-xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
         >
           <img
             :key="selectedItem.coverUrl"
@@ -425,28 +385,23 @@ function formatFullDate(startsAt: string): string {
             @error="markCoverFailed(selectedItem.coverUrl)"
           >
         </div>
-        <p :class="['whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
+        <p :class="['min-w-0 flex-1 whitespace-pre-wrap text-sm leading-7 text-neutral-700 dark:text-neutral-300']">
           {{ selectedItem.body }}
         </p>
-      </template>
-
-      <div v-if="selectedItem.actionUrl && selectedItem.actionLabel" :class="['mt-auto pt-6']">
-        <a
-          :href="selectedItem.actionUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          :class="[
-            'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-            'bg-primary-500/12 text-primary-700 hover:bg-primary-500/20',
-            'dark:bg-primary-400/18 dark:text-primary-200 dark:hover:bg-primary-400/28',
-            'focus-visible:outline-2 focus-visible:outline-primary-500',
-          ]"
-          @click="emit('actionClick', selectedItem)"
+        <div
+          v-if="selectedItem.layout === 'portrait' && hasCover(selectedItem)"
+          :class="['w-38 shrink-0 overflow-hidden rounded-xl bg-neutral-950/[0.03] dark:bg-white/[0.04]']"
         >
-          <span>{{ selectedItem.actionLabel }}</span>
-          <span aria-hidden="true" :class="['i-solar:arrow-right-up-linear size-4']" />
-        </a>
+          <img
+            :key="selectedItem.coverUrl"
+            :src="selectedItem.coverUrl"
+            :alt="t('stage.announcements.cover')"
+            referrerpolicy="no-referrer"
+            :class="['h-auto w-full object-contain']"
+            @error="markCoverFailed(selectedItem.coverUrl)"
+          >
+        </div>
       </div>
     </article>
-  </div>
+  </ScrollableArea>
 </template>
